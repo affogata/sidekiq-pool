@@ -71,7 +71,7 @@ module Sidekiq
         @types.each do |type|
           type[:amount].times do |i|
             sleep @fork_wait || DEFAULT_FORK_WAIT
-            fork_child(type[:command], i+1)
+            fork_child(type[:command], i+1, config_overrides: type[:config_overrides] || {})
           end
         end
         drop_reload_marker
@@ -188,7 +188,7 @@ module Sidekiq
         end
       end
 
-      def fork_child(command, child_index, wait_for_busy = true)
+      def fork_child(command, child_index, wait_for_busy = true, config_overrides: {})
         logger.info "Adding child with args: (#{command}) in #{working_directory}, waiting for busy: #{wait_for_busy}"
         if working_directory && !Dir.exist?(working_directory)
           logger.info "Working directory: #{working_directory} does not exist unable to fork"
@@ -200,6 +200,7 @@ module Sidekiq
           opts = parse_options(command.split)
           opts = parse_config(opts[:config_file]).merge(opts) if opts[:config_file]
           config.merge!(opts)
+          config.merge!(config_overrides)
 
           @self_write.close
           $0 = 'sidekiq starting'
@@ -323,7 +324,7 @@ module Sidekiq
       def cmdline_busy?(pid)
         return unless alive?(pid)
         path = "/proc/#{pid}/cmdline"
-        return unless File.exists?(path)
+        return unless File.exist?(path)
         cmdline = File.read(path)
         return if cmdline.empty?
         !cmdline.scan(/busy\]/).empty?
